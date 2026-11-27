@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Expense &amp; Budget Visualizer</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('ebv_theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+          return;
+        }
+      } catch (e) {
+        /* Abaikan bila Local Storage tidak tersedia */
+      }
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+    })();
+  </script>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <h1 class="app-title">Expense &amp; Budget Visualizer</h1>
+      <button id="theme-toggle" class="btn btn-secondary theme-toggle" type="button" aria-label="Aktifkan mode gelap">
+        <span class="theme-icon" aria-hidden="true">🌙</span>
+        <span class="theme-label">Mode Gelap</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <div id="storage-banner" class="storage-banner" role="alert" hidden>
+      <div class="storage-banner-body">
+        <span class="status-icon" aria-hidden="true">⚠</span>
+        <div class="storage-banner-text">
+          <p class="storage-banner-title">Peringatan Penyimpanan Browser</p>
+          <ul id="storage-banner-list" class="storage-banner-list"></ul>
+        </div>
+      </div>
+      <button id="storage-reset-btn" class="btn btn-warning-action" type="button" hidden>
+        Reset penyimpanan rusak &amp; simpan data sesi ini
+      </button>
+    </div>
+
+    <section id="balance-section" class="card balance-card" aria-labelledby="balance-heading">
+      <h2 id="balance-heading" class="section-title balance-label">Total Balance</h2>
+      <p id="total-balance" class="balance-amount">Rp 0</p>
+      <p class="balance-subtitle">Total pengeluaran seluruh transaksi</p>
+    </section>
+
+    <section id="limit-section" class="card" aria-labelledby="limit-heading">
+      <h2 id="limit-heading" class="section-title">Spending Limit</h2>
+      <form id="limit-form" class="inline-form" novalidate>
+        <div class="field-group field-grow">
+          <label for="limit-input">Batas pengeluaran bulanan (Rp)</label>
+          <input
+            type="text"
+            id="limit-input"
+            name="limit"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="Contoh: 500000"
+            aria-describedby="limit-error"
+          >
+          <p id="limit-error" class="error-msg" aria-live="polite" hidden></p>
+        </div>
+        <button id="limit-save" class="btn btn-primary" type="submit">Simpan Batas</button>
+      </form>
+      <div id="limit-status" class="limit-status" aria-live="polite"></div>
+    </section>
+
+    <section id="summary-section" class="card" aria-labelledby="summary-heading">
+      <div class="section-header-row">
+        <h2 id="summary-heading" class="section-title">Monthly Summary</h2>
+        <div class="month-selector">
+          <div class="select-group">
+            <label for="summary-month">Bulan</label>
+            <select id="summary-month" name="month"></select>
+          </div>
+          <div class="select-group">
+            <label for="summary-year">Tahun</label>
+            <select id="summary-year" name="year"></select>
+          </div>
+        </div>
+      </div>
+      <div id="summary-content" class="summary-content" aria-live="polite"></div>
+    </section>
+
+    <div class="entry-visual-grid">
+      <section id="form-section" class="card" aria-labelledby="form-heading">
+        <h2 id="form-heading" class="section-title">Tambah Transaksi</h2>
+        <form id="transaction-form" class="stack-form" novalidate>
+          <div class="field-group">
+            <label for="item-name">Item Name</label>
+            <input
+              type="text"
+              id="item-name"
+              name="name"
+              autocomplete="off"
+              placeholder="Contoh: Makan siang"
+              aria-describedby="name-error"
+            >
+            <p id="name-error" class="error-msg" aria-live="polite" hidden></p>
+          </div>
+
+          <div class="field-group">
+            <label for="item-amount">Amount (Rp)</label>
+            <input
+              type="text"
+              id="item-amount"
+              name="amount"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="Contoh: 25000"
+              aria-describedby="amount-error"
+            >
+            <p id="amount-error" class="error-msg" aria-live="polite" hidden></p>
+          </div>
+
+          <div class="field-group">
+            <label for="item-category">Category</label>
+            <select id="item-category" name="category" aria-describedby="category-error"></select>
+            <p id="category-error" class="error-msg" aria-live="polite" hidden></p>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full">Tambah Transaksi</button>
+        </form>
+      </section>
+
+      <section id="chart-section" class="card" aria-labelledby="chart-heading">
+        <div class="section-header-stack">
+          <h2 id="chart-heading" class="section-title">Distribusi Pengeluaran</h2>
+          <p class="section-note">Seluruh transaksi</p>
+        </div>
+
+        <div id="chart-empty" class="empty-state" hidden>
+          <span class="empty-icon" aria-hidden="true">📊</span>
+          <p>Belum ada data pengeluaran untuk ditampilkan.</p>
+        </div>
+
+        <p id="chart-fallback" class="chart-fallback" role="status" hidden>
+          <span aria-hidden="true">⚠</span> Grafik tidak dapat dimuat. Ringkasan proporsi kategori tetap tersedia di bawah.
+        </p>
+
+        <div id="chart-canvas-wrap" class="chart-canvas-wrap" hidden>
+          <canvas id="expense-chart" role="img" aria-label="Pie chart distribusi pengeluaran seluruh transaksi"></canvas>
+        </div>
+
+        <ul id="chart-legend" class="chart-legend" aria-label="Legenda distribusi pengeluaran" hidden></ul>
+      </section>
+    </div>
+
+    <section id="category-section" class="card" aria-labelledby="cat-heading">
+      <h2 id="cat-heading" class="section-title">Kelola Kategori</h2>
+      <form id="category-form" class="inline-form" novalidate>
+        <div class="field-group field-grow">
+          <label for="new-category-input">Nama kategori baru</label>
+          <input
+            type="text"
+            id="new-category-input"
+            name="categoryName"
+            autocomplete="off"
+            placeholder="Contoh: Tagihan"
+            aria-describedby="cat-error"
+          >
+          <p id="cat-error" class="error-msg" aria-live="polite" hidden></p>
+        </div>
+        <button id="add-category-btn" class="btn btn-secondary" type="submit">Tambah Kategori</button>
+      </form>
+      <ul id="category-list" class="category-chips" aria-label="Daftar kategori tersedia"></ul>
+    </section>
+
+    <section id="transactions-section" class="card" aria-labelledby="list-heading">
+      <div class="section-header-row">
+        <h2 id="list-heading" class="section-title">Daftar Transaksi</h2>
+        <div class="select-group sort-group">
+          <label for="sort-select">Urutkan</label>
+          <select id="sort-select" name="sort">
+            <option value="default">Terbaru</option>
+            <option value="amount-asc">Nominal ↑ (Terkecil)</option>
+            <option value="amount-desc">Nominal ↓ (Terbesar)</option>
+            <option value="category-az">Kategori A–Z</option>
+            <option value="category-za">Kategori Z–A</option>
+          </select>
+        </div>
+      </div>
+      <div id="transaction-list" class="transaction-scroll-area" aria-live="polite" aria-label="Daftar seluruh transaksi"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Expense &amp; Budget Visualizer</p>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.2/dist/chart.umd.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
